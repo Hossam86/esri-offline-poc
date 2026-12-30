@@ -11,6 +11,95 @@ test('real Esri raster and vector rendering, unseen extent, feature interaction,
 test('persistent browser profile: stop the source server, shut down Chromium, cold offline restart',async({},info)=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'esri-offline-'));const base='http://localhost:8081';let ctx,server=spawn(process.execPath,['tools/server.mjs'],{env:{...process.env,PORT:'8081'},stdio:['ignore','pipe','inherit']});try{await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.once('error',reject);server.once('exit',c=>reject(Error(`server exited ${c}`)));});const options={headless:true,viewport:{width:1280,height:900},args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']};ctx=await chromium.launchPersistentContext(dir,options);let page=ctx.pages()[0]||await ctx.newPage();await page.goto(base+'/map/');await ready(page.mainFrame());await save(page.mainFrame());await ctx.close();ctx=null;await new Promise(resolve=>{server.once('exit',resolve);server.kill();});server=null;await expect(fetch(base+'/source/latest.json')).rejects.toThrow();ctx=await chromium.launchPersistentContext(dir,options);await ctx.setOffline(true);const log=monitor(ctx,base);page=ctx.pages()[0]||await ctx.newPage();await page.goto(base+'/map/');await ready(page.mainFrame());expect((await page.evaluate(()=>window.__poc.state())).downloaded).toBe(true);await screenshotProof(page.mainFrame(),'cold-offline-restart-source-stopped',info);await page.locator('#mode').selectOption('vector');await settle(page.mainFrame());await screenshotProof(page.mainFrame(),'cold-offline-restart-vector',info);expect(log.external).toEqual([]);expect(log.source).toEqual([]);await info.attach('cold-restart-network-log',{body:JSON.stringify(log.responses,null,2),contentType:'application/json'});}finally{if(ctx)await ctx.close();if(server)server.kill();await fs.rm(dir,{recursive:true,force:true});}});
 test('Flutter Web shell works offline after reload',async({page,context,request},info)=>{const res=await request.get('/flutter/');test.skip(!res.ok(),'Build Flutter first: npm run build:flutter');const log=monitor(context);await page.goto('/flutter/');const iframe=page.locator('iframe[title="Esri offline map module"]');await expect(iframe).toBeVisible({timeout:120000});const frame=await (await iframe.elementHandle()).contentFrame();await ready(frame);await save(frame);log.external.length=0;log.source.length=0;await context.setOffline(true);await page.reload();await expect(iframe).toBeVisible({timeout:120000});const offlineFrame=await (await iframe.elementHandle()).contentFrame();await ready(offlineFrame);await screenshotProof(offlineFrame,'flutter-offline-reload',info);expect(log.source).toEqual([]);expect(log.external).toEqual([]);});
 
+test('Phoenix cold offline restart through Flutter Web with source stopped', async ({}, info) => {
+  test.setTimeout(360000);
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'esri-flutter-cold-'));
+  const server = spawn(process.execPath, ['tools/server.mjs'], {
+    env: {...process.env, PORT: '8081'},
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let context;
+  try {
+    const port = await new Promise((resolve, reject) => {
+      server.stdout.once('data', chunk => {
+        const match = String(chunk).match(/localhost:(\d+)/);
+        if (match) resolve(match[1]);
+        else reject(new Error('Could not determine the source server port'));
+      });
+      server.once('error', reject);
+      server.once('exit', code => reject(new Error(`Source server exited: ${code}`)));
+    });
+    const base = `http://localhost:${port}`;
+    const options = {headless: true, ...info.project.use.launchOptions, viewport: info.project.use.viewport};
+    const iframeSelector = 'iframe[title="Esri offline map module"]';
+    expect((await fetch(base + '/source/v' + phoenix.revision + '/phoenix/manifest.json')).ok).toBe(true);
+
+    context = await chromium.launchPersistentContext(profile, options);
+    let page = context.pages()[0];
+    page.on('pageerror', error => console.error(error));
+    await page.goto(base + '/flutter/');
+    await expect(page.locator(iframeSelector)).toBeVisible();
+    let frame = await (await page.locator(iframeSelector).elementHandle()).contentFrame();
+    await ready(frame, 215000);
+    await frame.locator('#area').selectOption('phoenix');
+    await settle(frame);
+    await save(frame);
+    const downloaded = await settle(frame);
+    expect(downloaded.downloaded).toBe(true);
+    expect(downloaded.featureCount).toBeGreaterThan(0);
+    await context.close();
+    context = null;
+
+    await new Promise(resolve => {
+      server.once('exit', resolve);
+      server.kill();
+    });
+    await expect(fetch(base + '/source/latest.json')).rejects.toThrow();
+
+    context = await chromium.launchPersistentContext(profile, {...options, offline: true});
+    const log = monitor(context, base);
+    const dataRequests = [];
+    context.on('request', request => {
+      if (/\/(?:offline-data|source)\/v\d+\/phoenix\/(?:features|parks)\.json$/.test(new URL(request.url()).pathname)) {
+        dataRequests.push(request.url());
+      }
+    });
+    page = context.pages()[0];
+    const response = await page.goto(base + '/flutter/');
+    expect(response?.fromServiceWorker()).toBe(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await expect(page.locator(iframeSelector)).toBeVisible();
+    frame = await (await page.locator(iframeSelector).elementHandle()).contentFrame();
+    await ready(frame);
+    const reopened = await settle(frame);
+    expect(reopened).toMatchObject({
+      area: 'phoenix', revision: phoenix.revision, downloaded: true,
+      featureCount: downloaded.featureCount, network: false,
+    });
+    await frame.locator('#unseen').click();
+    const zoomed = await settle(frame);
+    expect(zoomed.zoom).toBeGreaterThan(reopened.zoom);
+    const label = frame.locator('.street-labels span').first();
+    await expect(label).toBeVisible();
+    const box = await label.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(frame.locator('#feature')).not.toHaveText('No street selected');
+    expect(dataRequests).toEqual([]);
+    expect(log.source).toEqual([]);
+    expect(log.external).toEqual([]);
+    await info.attach('phoenix-cold-restart', {
+      body: await page.screenshot(), contentType: 'image/png',
+    });
+    await info.attach('phoenix-cold-restart-network', {
+      body: JSON.stringify(log.responses, null, 2), contentType: 'application/json',
+    });
+  } finally {
+    if (context) await context.close();
+    if (server.exitCode === null && server.signalCode === null) server.kill();
+    await fs.rm(profile, {recursive: true, force: true});
+  }
+});
+
 test('Phoenix streets stay usable in Flutter Web during live network loss', async ({page, context, request}, info) => {
   test.setTimeout(360000);
   test.skip(!(await request.get('/source/v' + phoenix.revision + '/phoenix/manifest.json')).ok(), 'Prepare real data: node tools/prepare-phoenix.mjs');

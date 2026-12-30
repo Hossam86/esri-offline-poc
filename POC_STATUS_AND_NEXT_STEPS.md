@@ -21,15 +21,15 @@ Implementation details and setup instructions are in [README.md](./README.md).
 - **Passed:** The Flutter Web shell and ArcGIS JavaScript app built successfully. All nine unit tests passed.
 - **Passed:** The focused Playwright Chromium test loaded the real Phoenix data in `/flutter/`, downloaded and verified revision 2, then emulated network loss while the map was open. Streets and labels remained visible, a move to higher zoom worked, and tapping a street showed its name.
 - **Passed:** A normal refresh while still offline restored the Flutter shell, the selected Phoenix area, and street labels. The test confirmed no requests for the Phoenix streets or parks files during reload. The user also confirmed that offline refresh worked after the fix.
-- **Not established:** Cold browser restart with the source server stopped, physical network disconnection, the full synthetic browser regression suite, Esri-hosted offline basemap tiles, or production data and requirements. The checked-in historical results are not evidence of a current full-suite pass.
+- **Passed:** A focused Playwright test downloaded Phoenix revision 2 through `/flutter/`, closed Chromium, stopped the source server, and verified the source endpoint was unreachable. A new Chromium process using the same profile opened `/flutter/` with network access disabled. The downloaded map reopened with the same feature count, zoomed into a new view, displayed street labels, and identified a selected street. No Phoenix streets or parks file requests were made during the cold session. The test attaches a screenshot and network log.
+- **Not established:** Physical network disconnection, the full synthetic browser regression suite, Esri-hosted offline basemap tiles, or production data and requirements. The focused result is not evidence of a current full-suite pass.
 
 ## Main gaps to close
 
-1. **Flutter Web cold restart:** The automated shell test covers an offline reload; the automated cold restart currently covers only the standalone map. Verify cold startup directly through the Flutter Web shell.
-2. **Broader browser validation:** Repeat with a physical disconnect and the source server stopped, and run the full browser regression suite.
-3. **Real map data:** Test a representative dataset from the ArcGIS services the application will use, exported or packaged through an authorized workflow.
-4. **Real-data dependencies and constraints:** Validate tile scheme/coverage, zoom range, vector styles and their fonts/sprites/icons, feature data, authentication, attribution, storage requirements, and applicable licensing.
-5. **Application requirements:** Confirm whether offline editing, synchronization, attachments, multiple areas, package updates, or data protection are required. The current POC does not demonstrate these.
+1. **Broader browser validation:** Repeat with a physical disconnect and the source server stopped, and run the full browser regression suite.
+2. **Real map data:** Test a representative dataset from the ArcGIS services the application will use, exported or packaged through an authorized workflow.
+3. **Real-data dependencies and constraints:** Validate tile scheme/coverage, zoom range, vector styles and their fonts/sprites/icons, feature data, authentication, attribution, storage requirements, and applicable licensing.
+4. **Application requirements:** Confirm whether offline editing, synchronization, attachments, multiple areas, package updates, or data protection are required. These are outside the focused cold-restart check.
 
 ## Roadmap
 
@@ -71,4 +71,4 @@ Compare observed behavior to the requirements from Gate 0. Explicitly record any
 
 ## Current conclusion
 
-The view-only Downtown Phoenix demo passed: the downloaded map stays usable during network loss and comes back after a normal offline refresh in Flutter Web. This validates a locally styled map built from City ArcGIS data, not offline use of Esri-hosted basemap tiles. If the POC needs to cover offline app relaunch, the next check is a cold Chromium restart on the same profile with the source server stopped.
+The view-only Downtown Phoenix demo passed live network loss, offline refresh, and a cold Chromium restart through Flutter Web with the source server stopped and browser networking disabled. This validates a locally styled map built from City ArcGIS data, not offline use of Esri-hosted basemap tiles.
