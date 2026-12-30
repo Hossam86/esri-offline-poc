@@ -72,3 +72,43 @@ Compare observed behavior to the requirements from Gate 0. Explicitly record any
 ## Current conclusion
 
 The view-only Downtown Phoenix demo passed live network loss, offline refresh, and a cold Chromium restart through Flutter Web with the source server stopped and browser networking disabled. This validates a locally styled map built from City ArcGIS data, not offline use of Esri-hosted basemap tiles.
+
+## Extension: One Flutter app for Web, Android, and Windows
+
+**Goal:** Build and run all three targets from the same Flutter project and commit. Share the Dart entry point, app shell, and map workflow. Use platform-specific Esri integrations; Android and Windows must render the map natively, not in a WebView. The earlier Web-only scope and evidence above remain the baseline.
+
+| Target | Map implementation | Status |
+| --- | --- | --- |
+| Web | Keep the existing ArcGIS Maps SDK for JavaScript integration and browser storage. | Phoenix offline behavior verified, including cold restart. |
+| Android | Use the [ArcGIS Maps SDK for Flutter](https://developers.arcgis.com/flutter/system-requirements/) and native app storage. | Supported SDK target; POC build and offline behavior unverified. |
+| Windows | Prototype a Windows runner or plugin hosting a native Esri map control. The [ArcGIS Maps SDK for Qt](https://developers.arcgis.com/qt/) is a candidate; it is not a requirement. | Main feasibility risk: Flutter does not provide built-in desktop platform views. |
+
+### Implementation order
+
+1. **Prove the Windows map surface first.** In the existing Flutter project, host a native Esri map in a dedicated region of the **same Windows window**, alongside Flutter controls. Load a local ArcGIS Mobile Map Package, pan and zoom, and send a selected feature name back to Dart. Verify resizing and input. A separate native window can help diagnose the bridge but does not pass the integrated layout check.
+2. **Add the Android target.** Render the same native test package using Esri's Flutter SDK. Keep the Dart shell and workflow shared; isolate native and web imports behind target-specific adapters. Start with local import on both native targets so download and authentication issues do not obscure renderer feasibility.
+3. **Build and validate all three targets from one commit.** Run `flutter build web`, `flutter build apk`, and `flutter build windows`; launch each output and demonstrate the shared workflow. Rerun the Phoenix Web cold-restart regression after the integration changes. On Android and Windows, disconnect networking, terminate the app, reopen it, and verify that the local map renders, zooms, and identifies a feature. Record build and runtime results separately for each target.
+
+Use the same area and feature-identification scenario where possible, but do not require the Web cache and native apps to use the same file format. Keep production data, native download/update management, editing, and sync out of this first extension milestone. If same-window Windows hosting fails, document the blocker before changing the no-WebView or same-window criteria.
+
+### Restructure the current POC to demonstrate reuse
+
+Today the Flutter entry point imports browser APIs and embeds the entire JavaScript map UI. Compiling a shared Flutter shell around three independent map workflows would not demonstrate meaningful reuse. Move the user-facing workflow into Flutter while keeping the platform-specific renderers and offline mechanisms behind adapters.
+
+| Proposed location under `flutter/lib/` | Responsibility |
+| --- | --- |
+| `main.dart`, `app/` | One entry point and one shared map screen: area selection, offline status, and selected-feature details. |
+| `mapping/` | Shared Dart map-session state and controller; common area and feature models; adapter contract for opening a map, changing viewpoint, and reporting status and selections. |
+| `platform/web/`, `platform/android/`, `platform/windows/` | Map surfaces and adapter implementations. Keep browser APIs, Esri SDK calls, file paths, and the Windows bridge out of shared Dart code. |
+
+Start by moving orchestration and feature details out of the Web iframe into the shared Flutter screen. Bridge commands and events to the existing JavaScript renderer, keeping Cache Storage and the service worker in place. Move controls incrementally and rerun the Flutter Web offline tests as their interactions move to the shared UI; keep the standalone map as a diagnostic entry point. The shared screen should show offline availability consistently, while Web downloads and native package import can remain different preparation actions in this milestone.
+
+**Evidence of reuse:** In the acceptance run, demonstrate the same Flutter area selector, offline status, and feature-details panel on all three targets. Change one shared behavior (for example, clearing the selected feature when the area changes) once in Dart and verify it on all three without changing their adapters. Record which code paths are shared and which are platform-specific; three successful builds alone do not pass this check.
+
+### Windows spike: initial implementation
+
+The existing Flutter project now has a Windows runner and a shared Dart entry point. The Web map surface still embeds the same offline map; the native surface currently shows a placeholder. This separates browser-only code from the shared app without claiming that the Windows map is integrated.
+
+The Windows release shell and Web build both compile from that entry point. The focused Phoenix cold-restart regression passed again after the split. Native rendering and Android have not been tested.
+
+For the native map, install a compatible Windows Qt/MSVC kit and [configure the ArcGIS Maps SDK for Qt](https://developers.arcgis.com/qt/install-and-set-up/) on the build machine. The SDK setup prompts for acceptance of Esri's license terms. Keep both SDKs outside the repo. The first native milestone remains opening a local map package inside the Flutter window and sending a feature selection back to Dart.
