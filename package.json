@@ -1,0 +1,23 @@
+{
+  "name": "esri-offline-web-poc",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node tools/fixtures.mjs && vite build && node tools/finish-build.mjs",
+    "start": "node tools/server.mjs",
+    "test": "node --test tests/unit.test.mjs",
+    "test:browser": "playwright test",
+    "build:flutter": "node tools/flutter-build.mjs"
+  },
+  "dependencies": {
+    "@arcgis/core": "4.34.0"
+  },
+  "devDependencies": {
+    "vite": "6.3.5",
+    "@playwright/test": "1.55.0"
+  }
+}
