@@ -8,7 +8,11 @@
 
 #include "win32_window.h"
 
-// A window that does nothing but host a Flutter view.
+#ifdef POC_NATIVE_ARCGIS
+class ArcgisMapHost;
+#endif
+
+// Hosts Flutter and, in native spike builds, the ArcGIS map child.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -28,6 +32,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+#ifdef POC_NATIVE_ARCGIS
+  std::unique_ptr<ArcgisMapHost> map_host_;
+#endif
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

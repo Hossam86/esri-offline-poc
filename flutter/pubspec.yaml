@@ -8,5 +8,6 @@ dependencies:
   flutter:
     sdk: flutter
   web: ^1.1.0
+  webview_windows: 0.4.0
 flutter:
   uses-material-design: true

@@ -4,6 +4,10 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+#ifdef POC_NATIVE_ARCGIS
+#include "arcgis_map_host.h"
+#endif
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -26,6 +30,11 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+#ifdef POC_NATIVE_ARCGIS
+  map_host_ = std::make_unique<ArcgisMapHost>(
+      flutter_controller_->view()->GetNativeWindow(),
+      flutter_controller_->engine()->messenger());
+#endif
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +49,9 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+#ifdef POC_NATIVE_ARCGIS
+  map_host_.reset();
+#endif
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

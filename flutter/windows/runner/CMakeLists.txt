@@ -38,3 +38,18 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+option(POC_NATIVE_ARCGIS "Build the native ArcGIS map spike" OFF)
+if(POC_NATIVE_ARCGIS OR "$ENV{POC_NATIVE_ARCGIS}" STREQUAL "1")
+  find_package(Qt6 REQUIRED COMPONENTS Widgets)
+  find_package(ArcGISRuntime 300.2.0 CONFIG REQUIRED COMPONENTS Cpp)
+  target_sources(${BINARY_NAME} PRIVATE "arcgis_map_host.cpp")
+  target_compile_definitions(${BINARY_NAME} PRIVATE POC_NATIVE_ARCGIS)
+  target_compile_options(${BINARY_NAME} PRIVATE /permissive- /Zc:__cplusplus)
+  target_link_libraries(${BINARY_NAME} PRIVATE Qt6::Widgets ArcGISRuntime::Cpp)
+  arcgis_runtime_deploy(${BINARY_NAME})
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+    COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+      "$<TARGET_FILE:${BINARY_NAME}>"
+    VERBATIM)
+endif()
